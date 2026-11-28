@@ -158,6 +158,8 @@ private fun StartReceiver() {
                 add(Manifest.permission.POST_NOTIFICATIONS)
                 add(Manifest.permission.NEARBY_WIFI_DEVICES)
             }
+            // Android 17: mDNS (NsdManager) needs the local network permission
+            if (Build.VERSION.SDK_INT >= 37) add(Manifest.permission.ACCESS_LOCAL_NETWORK)
         }
         if (wanted.isEmpty()) ReceiverService.start(context) else launcher.launch(wanted.toTypedArray())
     }

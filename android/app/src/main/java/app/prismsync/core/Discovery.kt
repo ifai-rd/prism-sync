@@ -41,8 +41,11 @@ class Discovery(context: Context, private val identity: DeviceIdentity) {
             override fun onServiceUnregistered(info: NsdServiceInfo) {}
             override fun onUnregistrationFailed(info: NsdServiceInfo, errorCode: Int) {}
         }
-        registration = listener
-        nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener)
+        // Throws SecurityException when the local network permission was denied (Android 17+).
+        try {
+            nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener)
+            registration = listener
+        } catch (_: SecurityException) {}
     }
 
     fun unadvertise() {
@@ -66,8 +69,10 @@ class Discovery(context: Context, private val identity: DeviceIdentity) {
                 _nearby.value = _nearby.value.filterNot { it.id == id }
             }
         }
-        discovery = listener
-        nsd.discoverServices(Prism.SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
+        try {
+            nsd.discoverServices(Prism.SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
+            discovery = listener
+        } catch (_: SecurityException) {}
     }
 
     fun stopBrowsing() {
