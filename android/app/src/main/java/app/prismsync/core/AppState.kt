@@ -60,7 +60,12 @@ class AppState(private val context: Context) {
 
     val receiver = Receiver(context, identity, peers, ::onReceiveEvent)
     val sender = Sender(context, identity, peers, discovery, scope) { s -> recordRun(s) }
+    val folders = app.prismsync.sync.FolderSync(context, identity, peers, discovery, scope, ::log)
     private val server = HttpServer { receiver.handle(it) }
+
+    init {
+        receiver.folderHandler = folders::handle
+    }
     private var multicastLock: WifiManager.MulticastLock? = null
     private var running = false
 
@@ -74,6 +79,7 @@ class AppState(private val context: Context) {
         _serverPort.value = port
         discovery.advertise(port)
         discovery.startBrowsing()
+        folders.start()
         scope.launch {
             receiver.pruneIndex()
             _received.value = receiver.recentEntries()
@@ -86,6 +92,7 @@ class AppState(private val context: Context) {
         running = false
         discovery.unadvertise()
         discovery.stopBrowsing()
+        folders.stop()
         server.stop()
         multicastLock?.release()
     }

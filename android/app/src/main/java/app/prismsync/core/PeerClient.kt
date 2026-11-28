@@ -22,7 +22,14 @@ class PeerClient(private val peer: Peer, private val me: DeviceIdentity, val hos
     suspend fun <Req, Res> call(method: String, path: String, query: String = "", body: Req, reqSer: KSerializer<Req>, resSer: KSerializer<Res>): Result<Res> =
         callRaw(method, path, query, Prism.json.encodeToString(reqSer, body).toByteArray(), resSer)
 
-    suspend fun <Res> callRaw(method: String, path: String, query: String, plaintext: ByteArray, resSer: KSerializer<Res>): Result<Res> =
+    suspend fun <Res> callRaw(method: String, path: String, query: String, plaintext: ByteArray, resSer: KSerializer<Res>): Result<Res> {
+        val (code, plain) = exchange(method, path, query, plaintext)
+        return if (code in 200..299) Result(code, Prism.json.decodeFromString(resSer, plain.decodeToString()), null)
+        else Result(code, null, runCatching { Prism.json.decodeFromString(ErrorBody.serializer(), plain.decodeToString()) }.getOrNull())
+    }
+
+    /** One signed, sealed round trip. Returns the status and the opened response body. */
+    suspend fun exchange(method: String, path: String, query: String, plaintext: ByteArray): Pair<Int, ByteArray> =
         withContext(Dispatchers.IO) {
             val target = if (query.isEmpty()) path else "$path?$query"
             val sealed = keys.seal(plaintext, path)
@@ -43,9 +50,7 @@ class PeerClient(private val peer: Peer, private val me: DeviceIdentity, val hos
                     if (resp.code == 401) throw PrismException.Unauthorized
                     throw PrismException.BadResponse(resp.code, data.take(200).toByteArray().decodeToString())
                 }
-                val plain = if (data.isEmpty()) ByteArray(0) else keys.open(data, path)
-                if (resp.code in 200..299) Result(resp.code, Prism.json.decodeFromString(resSer, plain.decodeToString()), null)
-                else Result(resp.code, null, runCatching { Prism.json.decodeFromString(ErrorBody.serializer(), plain.decodeToString()) }.getOrNull())
+                resp.code to (if (data.isEmpty()) ByteArray(0) else keys.open(data, path))
             }
         }
 
