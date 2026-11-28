@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prism Sync 设计稿 v2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday product review, calm and native, like an Apple product page
+   IDEA the photo library itself is the colour; glass only floats over it as controls, as in Apple's own Photos app
+   PICTURE three devices: iPhone backup screen with a full-bleed photo mosaic under a clear-glass status capsule, Android with Material You + liquid glass tabs, Mac with glass sidebar
+   COLOUR white/near-black system grounds, the photos carry the colour, one tint #0A7CFF for actions, green check for backed-up
+   TYPE Inter Tight 800 titles, system SF / Inter in mock-ups
+   LAYOUT laptop: title + one-line answer across the top, devices in a row; phone: title, iPhone, then sections stacked */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#000000);--ink:light-dark(#111214,#f2f2f4);--mute:light-dark(#5e6168,#a1a4ab);--line:light-dark(#e4e5e8,#26272b);--soft:light-dark(#f4f5f7,#111214);--tint:#0a7cff;--ok:#1fb85c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 Inter,-apple-system,"PingFang SC","Noto Sans SC",sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",-apple-system,"PingFang SC",sans-serif;letter-spacing:-.02em;line-height:1.08;text-wrap:balance;margin:0}
+h1{font-size:clamp(34px,5vw,52px);font-weight:800}
+h2{font-size:clamp(26px,3.2vw,34px);font-weight:800;margin-bottom:10px}
+h3{font-size:18px;font-weight:700;margin-bottom:6px}
+p{margin:0 0 12px;max-width:70ch}
+a{color:var(--tint)}
+code{overflow-wrap:anywhere;font-size:.92em}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.lede{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:32px;align-items:end;margin-bottom:34px}
+.lede p{font-size:17px;color:var(--mute)}
+.ask{border:1px solid var(--line);background:var(--soft);border-radius:22px;padding:18px 20px}
+.stage{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:28px;align-items:end;padding:34px 24px 30px;border-radius:32px;background:light-dark(#eef0f3,#0c0d0f)}
+/* shells */
+.phone{width:300px;height:640px;border-radius:52px;padding:10px;background:linear-gradient(160deg,#4a4d52,#111214);box-shadow:0 30px 60px rgba(0,0,0,.28),inset 0 0 0 2px rgba(255,255,255,.12);flex:none}
+.scr{position:relative;width:100%;height:100%;border-radius:43px;overflow:hidden;background:#fff;color:#111214;font-family:-apple-system,"SF Pro Text",Inter,"PingFang SC",sans-serif}
+.scr.dk{background:#000;color:#f2f2f4}
+.island{position:absolute;top:10px;left:50%;transform:translateX(-50%);width:92px;height:26px;border-radius:20px;background:#000;z-index:5}
+.sb{position:relative;z-index:4;display:flex;justify-content:space-between;padding:14px 26px 0;font-size:13px;font-weight:600}
+.sb.w{color:#fff}
+/* glass: regular and clear */
+.gl{background:rgba(255,255,255,.62);border:1px solid rgba(255,255,255,.75);box-shadow:inset 0 1px 1px rgba(255,255,255,.9),inset 0 -1px 1px rgba(0,0,0,.06),0 8px 24px rgba(0,0,0,.12);backdrop-filter:blur(18px) saturate(190%);-webkit-backdrop-filter:blur(18px) saturate(190%)}
+.dk .gl{background:rgba(40,40,44,.55);border-color:rgba(255,255,255,.16);box-shadow:inset 0 1px 1px rgba(255,255,255,.22),0 8px 24px rgba(0,0,0,.5)}
+.cl{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.45);box-shadow:inset 0 1px 1px rgba(255,255,255,.6),inset 0 -8px 16px rgba(255,255,255,.06),0 10px 30px rgba(0,0,0,.25);backdrop-filter:blur(6px) saturate(160%);-webkit-backdrop-filter:blur(6px) saturate(160%);color:#fff}
+.circ{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-size:17px;font-weight:600}
+/* backup screen */
+.mosaic{position:absolute;inset:0 0 auto 0;height:62%;display:grid;grid-template-columns:repeat(4,1fr);gap:2px;align-content:start}
+.mosaic i{aspect-ratio:1;display:block;position:relative;background-size:cover}
+.mosaic i.ok::after{content:"";position:absolute;right:4px;bottom:4px;width:13px;height:13px;border-radius:50%;background:var(--ok) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 6.2l2 2 4-4.4' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") center/11px no-repeat;box-shadow:0 0 0 1.5px #fff}
+.mosaic i.pend{filter:saturate(.35) brightness(.8)}
+.dim{position:absolute;inset:0 0 auto 0;height:62%;background:linear-gradient(180deg,rgba(0,0,0,.35),rgba(0,0,0,.05) 30%,rgba(0,0,0,.05) 60%,rgba(0,0,0,.45))}
+.topbar{position:absolute;top:50px;left:14px;right:14px;display:flex;justify-content:space-between;align-items:center;z-index:3}
+.topbar b{font:700 30px/1 -apple-system,"SF Pro Display","Inter Tight","PingFang SC",sans-serif;color:#fff;letter-spacing:-.02em;text-shadow:0 1px 12px rgba(0,0,0,.3)}
+.capsule{position:absolute;left:14px;right:14px;top:calc(62% - 92px);border-radius:26px;padding:12px 14px;z-index:3}
+.capsule .big{font:700 22px/1.1 -apple-system,"SF Pro Display","Inter Tight",sans-serif;letter-spacing:-.01em}
+.capsule small{font-size:12px;opacity:.85}
+.pbar{height:6px;border-radius:9px;background:rgba(255,255,255,.3);overflow:hidden;margin-top:8px}
+.pbar i{display:block;height:100%;width:87%;border-radius:9px;background:#fff}
+.sheet{position:absolute;left:0;right:0;top:62%;bottom:0;padding:14px 16px 0;background:inherit}
+.grp{border-radius:16px;background:light-dark(#f2f2f7,#1c1c1e);overflow:hidden}
+.scr .grp{background:#f2f2f7}
+.scr.dk .grp{background:#1c1c1e}
+.cell{display:flex;justify-content:space-between;align-items:center;padding:11px 14px;font-size:14px;border-bottom:.5px solid rgba(60,60,67,.18)}
+.cell:last-child{border:0}
+.cell span:last-child{color:#8a8a8e}
+.sw{width:42px;height:25px;border-radius:99px;background:var(--ok);position:relative;flex:none}
+.sw::after{content:"";position:absolute;right:2px;top:2px;width:21px;height:21px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.lbl{font-size:12px;color:#8a8a8e;margin:4px 6px 6px}
+.tabs{position:absolute;left:14px;bottom:18px;height:60px;width:204px;border-radius:32px;display:grid;grid-template-columns:repeat(4,1fr);align-items:center;font-size:10px;font-weight:600;text-align:center;z-index:4}
+.tabs span{display:grid;justify-items:center;gap:2px;color:#6b6b70}
+.dk .tabs span{color:#a1a1a6}
+.tabs span.on{color:var(--tint)}
+.tabs span.on::before{content:"";position:absolute}
+.tabs svg{width:22px;height:22px}
+.fab{position:absolute;right:14px;bottom:18px;width:60px;height:60px;border-radius:50%;display:grid;place-items:center;z-index:4;color:var(--tint)}
+.fab svg{width:24px;height:24px}
+.nav{display:flex;justify-content:space-between;align-items:center;padding:12px 16px 6px}
+.nav b{font:700 30px/1 -apple-system,"SF Pro Display","Inter Tight","PingFang SC",sans-serif;letter-spacing:-.02em}
+.list{padding:6px 16px;display:grid;gap:14px}
+.row{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:.5px solid rgba(60,60,67,.18)}
+.row:last-child{border:0}
+.ic{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;color:#fff;flex:none}
+.ic svg{width:19px;height:19px}
+.tt{font-size:14px;font-weight:600}
+.st{font-size:12px;color:#8a8a8e}
+.mini{height:4px;border-radius:9px;background:rgba(120,120,128,.2);margin-top:5px;overflow:hidden}
+.mini i{display:block;height:100%;background:var(--tint);border-radius:9px}
+.radar{position:relative;height:300px;margin:4px 16px;display:grid;place-items:center}
+.radar .r{position:absolute;border-radius:50%;border:1px solid rgba(10,124,255,.18)}
+.radar .me{width:66px;height:66px;border-radius:50%;background:linear-gradient(135deg,#5ac8fa,#0a7cff);display:grid;place-items:center;color:#fff;font-weight:700;box-shadow:0 8px 24px rgba(10,124,255,.35)}
+.av{position:absolute;display:grid;justify-items:center;gap:4px;font-size:11px;font-weight:600}
+.av i{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;color:#fff;font-style:normal;font-weight:700;box-shadow:0 6px 16px rgba(0,0,0,.18)}
+/* android */
+.dr{border-radius:40px}
+.dr .scr{border-radius:32px;background:#fdf8f2;font-family:"Google Sans",Roboto,Inter,"PingFang SC",sans-serif}
+.m3top{padding:10px 18px 4px;font:600 26px/1.15 "Google Sans",Inter,sans-serif}
+.m3card{margin:8px 14px;border-radius:28px;padding:16px;background:#f3e6d8}
+.m3hero{margin:8px 14px;border-radius:32px;overflow:hidden;position:relative;height:250px}
+.m3hero .mosaic{height:100%;grid-template-columns:repeat(3,1fr)}
+.m3pill{position:absolute;left:12px;right:12px;bottom:12px;border-radius:24px;padding:12px 14px}
+.m3btn{display:inline-flex;align-items:center;justify-content:center;height:52px;border-radius:26px;padding:0 24px;background:#8a4b1c;color:#fff;font-weight:600;font-size:15px}
+.m3tabs{position:absolute;left:50%;transform:translateX(-50%);bottom:22px;height:62px;width:250px;border-radius:32px;display:grid;grid-template-columns:repeat(4,1fr);align-items:center;font-size:11px;font-weight:600;text-align:center}
+.m3tabs span{display:grid;justify-items:center;gap:2px;color:#5a4636}
+.m3tabs span.on em{background:rgba(138,75,28,.2)}
+.m3tabs em{display:grid;place-items:center;width:48px;height:28px;border-radius:99px;font-style:normal}
+.m3tabs svg{width:20px;height:20px}
+.pill{width:84px;height:4px;border-radius:9px;background:rgba(0,0,0,.45);position:absolute;bottom:7px;left:50%;transform:translateX(-50%)}
+/* mac */
+.mac{width:100%;max-width:640px;justify-self:center;height:420px;border-radius:14px;overflow:hidden;position:relative;background:#fff;color:#111214;box-shadow:0 30px 60px rgba(0,0,0,.25),0 0 0 1px rgba(0,0,0,.12);display:grid;grid-template-columns:180px minmax(0,1fr);font:13px/1.4 -apple-system,Inter,"PingFang SC",sans-serif}
+.mside{margin:8px;border-radius:12px;padding:34px 8px 8px;display:grid;align-content:start;gap:1px;position:relative;background:rgba(236,238,242,.7)}
+.lights{position:absolute;top:12px;left:12px;display:flex;gap:7px}
+.lights i{width:11px;height:11px;border-radius:50%;display:block}
+.mside .h{font-size:11px;font-weight:700;color:#8a8a8e;padding:10px 8px 4px}
+.mside a{padding:5px 8px;border-radius:7px;display:flex;gap:8px;align-items:center;color:inherit;text-decoration:none}
+.mside a.on{background:rgba(10,124,255,.14);color:var(--tint);font-weight:600}
+.mside svg{width:15px;height:15px;flex:none}
+.mmain{padding:10px 14px 12px 6px;display:grid;grid-template-rows:auto minmax(0,1fr);gap:10px}
+.mtb{display:flex;justify-content:space-between;align-items:center;padding-top:4px}
+.mtb b{font-size:17px}
+.mtb span{display:flex;gap:6px}
+.mtb em{font-style:normal;height:30px;padding:0 12px;border-radius:99px;display:grid;place-items:center;font-weight:600;font-size:12px}
+.tbl div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) 64px 72px;gap:8px;padding:8px 6px;border-bottom:1px solid #eee;align-items:center}
+.tbl div:nth-child(even){background:#f6f7f9}
+.tbl .hd{font-size:11px;font-weight:700;color:#8a8a8e;background:none!important}
+.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.caption{margin:14px 0 0;font-size:13px;color:var(--mute);max-width:none}
+/* lower */
+.refs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.ref{border:1px solid var(--line);border-radius:20px;padding:18px;background:var(--bg)}
+.ref .k{font-size:13px;color:var(--mute);margin-bottom:6px}
+.ref p{font-size:15px;margin:0 0 8px}
+.scroller{display:flex;gap:22px;overflow-x:auto;scroll-snap-type:x mandatory;padding:8px 2px 18px}
+.scroller>figure{scroll-snap-align:start;margin:0;flex:none;display:grid;gap:12px;width:300px}
+.scroller figcaption{font-size:14px;color:var(--mute)}
+.scroller figcaption b{color:var(--ink);display:block;font-size:16px}
+.ctl{display:flex;gap:8px;margin:8px 0 4px}
+.ctl button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 18px;border-radius:99px;border:1px solid var(--line);background:var(--soft);color:var(--ink);cursor:pointer}
+.ctl button:focus-visible{outline:3px solid var(--tint);outline-offset:2px}
+.rules{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.rule b{display:block;font-size:17px;margin-bottom:4px}
+.rule p{color:var(--mute);font-size:15px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:600}
+td:first-child{font-weight:600;white-space:nowrap}
+@media(max-width:1100px){.stage{grid-template-columns:auto minmax(0,1fr)}.stage .dr{display:none}.refs,.rules{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:820px){.lede{grid-template-columns:minmax(0,1fr)}.stage{grid-template-columns:minmax(0,1fr);justify-items:center;padding:24px 10px}.mac{grid-template-columns:minmax(0,1fr)}.mside{display:none}.refs,.rules{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:7px 5px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;white-space:normal}.stack td::before{content:attr(data-l);color:var(--mute);font-weight:500;flex:none}}
+@media(prefers-reduced-motion:no-preference){.pbar i{animation:grow 1.6s cubic-bezier(.3,.7,.2,1) both}@keyframes grow{from{width:20%}}}
+</style>
+</head>
+<body>
+
+<section class="band">
+ <div class="wrap">
+  <div class="lede">
+   <div>
+    <h1>第二版：照片是主角，玻璃只做控制层</h1>
+    <p style="margin-top:14px">第一版把每张卡片都做成了玻璃，还垫了一层彩色渐变。对照 Apple 人机界面指南后，这正是它明确不建议的做法：Liquid Glass 只用于浮在内容之上的导航和控件，内容层用普通的系统背景。第二版改成和 iOS 自带“照片”App 一样的思路：你的照片铺满屏幕，透明玻璃控件浮在上面。</p>
+   </div>
+   <div class="ask"><b>需要你确认：</b>这版的方向（内容优先、苹果原生质感、安卓用 Material You 动态取色 + 真液态玻璃标签栏）是否可以？可以的话我直接按这版写界面。</div>
+  </div>
+
+  <div class="stage">
+   <!-- iPhone backup -->
+   <div class="phone"><div class="scr" id="ip1"></div></div>
+
+   <!-- Mac -->
+   <div class="mac">
+    <div class="mside gl">
+     <div class="lights"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div>
+     <div class="h">Prism Sync</div>
+     <a class="on" data-i="folder">文件夹</a><a data-i="photo">相册备份</a><a data-i="arrows">传输</a><a data-i="radar">设备</a>
+     <div class="h">设备</div>
+     <a><span style="width:8px;height:8px;border-radius:50%;background:var(--ok)"></span>小米 14 Ultra</a>
+     <a><span style="width:8px;height:8px;border-radius:50%;background:var(--ok)"></span>Sam 的 iPhone</a>
+     <a><span style="width:8px;height:8px;border-radius:50%;background:#b0b0b5"></span>iPad Pro</a>
+    </div>
+    <div class="mmain">
+     <div class="mtb"><b>文件夹</b><span><em class="gl">暂停全部</em><em class="gl" style="color:var(--tint)">＋ 添加</em></span></div>
+     <div class="tbl">
+      <div class="hd"><span>名称</span><span>同步对象</span><span class="num">大小</span><span class="num">状态</span></div>
+      <div><span><b>相机胶卷</b></span><span>Sam 的 iPhone → 本机</span><span class="num">212 GB</span><span class="num" style="color:var(--ok)">已是最新</span></div>
+      <div><span><b>工作文档</b></span><span>iPhone ⇄ 小米</span><span class="num">8.4 GB</span><span class="num" style="color:var(--tint)">同步 3 个</span></div>
+      <div><span><b>家庭视频</b></span><span>本机 → 小米</span><span class="num">96 GB</span><span class="num" style="color:var(--ok)">已是最新</span></div>
+      <div><span><b>设计素材</b></span><span>iPad Pro ⇄ 本机</span><span class="num">31 GB</span><span class="num" style="color:#8a8a8e">对方离线</span></div>
+      <div><span><b>扫描件</b></span><span>本机 → iPhone</span><span class="num">1.2 GB</span><span class="num" style="color:var(--ok)">已是最新</span></div>
+     </div>
+    </div>
+   </div>
+
+   <!-- Android -->
+   <div class="phone dr"><div class="scr" id="an1"></div></div>
+  </div>
+  <p class="caption">左：iPhone 相册备份，透明玻璃状态条浮在照片上（按指南加了约 35% 的压暗层）。中：Mac 主窗口，只有侧边栏和工具栏按钮是玻璃。右：安卓，颜色取自手机壁纸（Material You），底部标签栏用液态玻璃。照片和数据为示例。</p>
+ </div>
+</section>
+
+<section class="band" style="background:var(--soft)">
+ <div class="wrap">
+  <h2>参考了这几套玻璃设计系统</h2>
+  <p>只挑了在真机上做得最好的几套，每套取一样东西。</p>
+  <div class="refs" id="refs"></div>
+ </div>
+</section>
+
+<section class="band">
+ <div class="wrap">
+  <h2>四个页面</h2>
+  <p>信息架构和第一版一样，仍然以 Resilio 式的“文件夹”为中心；变的是视觉：内容用系统分组列表，玻璃只出现在标签栏、右上角按钮、悬浮操作按钮和照片上的状态条。</p>
+  <div class="ctl"><button id="prev" aria-label="上一屏">‹ 上一屏</button><button id="next" aria-label="下一屏">下一屏 ›</button></div>
+  <div class="scroller" id="sc"></div>
+ </div>
+</section>
+
+<section class="band" style="background:var(--soft)">
+ <div class="wrap">
+  <h2>照着指南定下的三条规矩</h2>
+  <div class="rules">
+   <div class="rule"><b>玻璃只放在控制层</b><p>标签栏、工具栏、悬浮按钮、弹出面板用 Liquid Glass；列表、卡片、设置项用系统分组背景。指南原话：不要在内容层使用 Liquid Glass。</p></div>
+   <div class="rule"><b>透明玻璃只叠在照片上</b><p>“clear” 透明款只用于相册备份页的状态条，因为下面是色彩丰富的照片；底下亮时加约 35% 的深色压暗层保证文字看得清。其余地方都用 “regular” 常规款，两种不混用。</p></div>
+   <div class="rule"><b>只用一种强调色</b><p>苹果端用一种蓝色做操作色，绿色只表示“已备份”；安卓不自定颜色，跟随手机壁纸动态取色，看起来就像系统自带的 App。“减少透明度”和“减弱动态效果”打开时自动退回实色。</p></div>
+  </div>
+ </div>
+</section>
+
+<section class="band">
+ <div class="wrap">
+  <h2>和第一版相比改了什么</h2>
+  <div class="scroll"><table class="stack">
+   <thead><tr><th>方面</th><th>第一版</th><th>第二版</th></tr></thead>
+   <tbody id="diff"></tbody>
+  </table></div>
+ </div>
+</section>
+
+<script>
+{
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* procedural "photos": sky, sun, hills or sea, seeded */
+let seed=11;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+const skies=[['#ffb36b','#ff6f61'],['#8fd3ff','#2f80ed'],['#ffd6a5','#f08a5d'],['#a8e6cf','#3d9970'],['#c3b1e1','#6c5ce7'],['#ffe29a','#ffa45b'],['#9be7ff','#1fa2ff'],['#f6d365','#fda085'],['#d4fc79','#96e6a1'],['#fbc2eb','#a6c1ee'],['#30cfd0','#330867'],['#f5576c','#f093fb']];
+const photo=()=>{const s=skies[Math.floor(rnd()*skies.length)];const hy=55+rnd()*25,sx=20+rnd()*60,sea=rnd()>.5;
+ const g=`<linearGradient id="a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${s[0]}"/><stop offset="1" stop-color="${s[1]}"/></linearGradient>`;
+ const land=sea?`<rect y="${hy}" width="100" height="${100-hy}" fill="${s[1]}" opacity=".85"/><rect y="${hy}" width="100" height="2" fill="#fff" opacity=".35"/>`:`<path d="M0 ${hy} Q25 ${hy-18} 50 ${hy-4} T100 ${hy-10} V100 H0Z" fill="#1d3b34" opacity=".75"/><path d="M0 ${hy+12} Q30 ${hy} 60 ${hy+10} T100 ${hy+6} V100 H0Z" fill="#0f2621" opacity=".85"/>`;
+ const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice"><defs>${g}</defs><rect width="100" height="100" fill="url(#a)"/><circle cx="${sx}" cy="${hy-14}" r="9" fill="#fff" opacity=".7"/>${land}</svg>`;
+ return `url('data:image/svg+xml,${encodeURIComponent(svg)}')`;};
+const mosaic=(n,okUntil)=>Array.from({length:n},(_,i)=>`<i class="${i<okUntil?'ok':'pend'}" style="background-image:${photo()}"></i>`).join('');
+
+const ico={
+ folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+ photo:'<rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m4 17 5-4 4 3 3-2 4 3"/>',
+ arrows:'<path d="M7 4v14m0 0-3-3m3 3 3-3M17 20V6m0 0-3 3m3-3 3 3"/>',
+ radar:'<circle cx="12" cy="12" r="2"/><path d="M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 19.1a10 10 0 0 1 0-14.2M19.1 4.9a10 10 0 0 1 0 14.2"/>',
+ plus:'<path d="M12 5v14M5 12h14"/>',
+ send:'<path d="M4 12 20 4l-6 16-3-7z"/>',
+ check:'<path d="m5 12 4 4 10-10"/>'
+};
+const sv=(k,w=1.9)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${ico[k]}</svg>`;
+document.querySelectorAll('.mside a[data-i]').forEach(a=>a.insertAdjacentHTML('afterbegin',sv(a.dataset.i)));
+const tabbar=on=>`<div class="tabs gl">${[['photo','备份'],['folder','文件夹'],['radar','设备'],['arrows','传输']].map(([k,t],i)=>`<span class="${i===on?'on':''}">${sv(k)}${t}</span>`).join('')}</div>`;
+const fab=k=>`<div class="fab gl">${sv(k,2.2)}</div>`;
+
+const backup=()=>`<div class="mosaic">${mosaic(24,17)}</div><div class="dim"></div><div class="island"></div><div class="sb w"><span>9:41</span><span>100%</span></div>
+ <div class="topbar"><b>备份</b><span class="circ cl">⋯</span></div>
+ <div class="capsule cl"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="big">12,340 / 14,186</span><small>38 MB/s</small></div><small>正在备份到 小米 14 Ultra · 约 6 分钟</small><div class="pbar"><i></i></div></div>
+ <div class="sheet"><div class="lbl">备份范围</div><div class="grp"><div class="cell"><span>相簿</span><span>整个图库 ›</span></div><div class="cell"><span>包含视频</span><div class="sw"></div></div></div></div>
+ ${tabbar(0)}${fab('send')}`;
+
+const folders=()=>`<div class="island"></div><div class="sb"><span>9:41</span><span>100%</span></div>
+ <div class="nav"><b>文件夹</b><span class="circ gl" style="color:var(--tint)">${sv('plus',2.2).replace('<svg','<svg width="18" height="18"')}</span></div>
+ <div class="list"><div class="grp">
+  ${[['#ff9f0a','相机胶卷','仅发送 · 小米 14 Ultra','已是最新',0],['#0a7cff','工作文档','双向 · Mac、小米','3 个文件',64],['#30b0c7','家庭视频','只读 · 来自 MacBook Pro','96 GB',0],['#8e8e93','设计素材','按需下载 · iPad Pro','对方离线',0],['#34c759','扫描件','仅接收 · MacBook Pro','已是最新',0]].map(r=>`<div class="row"><span class="ic" style="background:${r[0]}">${sv('folder')}</span><div style="flex:1"><div class="tt">${r[1]}</div><div class="st">${r[2]}</div>${r[4]?`<div class="mini"><i style="width:${r[4]}%"></i></div>`:''}</div><span class="st">${r[3]}</span></div>`).join('')}
+ </div><div class="lbl" style="margin-top:-4px">共 5 个文件夹 · 349 GB</div></div>${tabbar(1)}${fab('plus')}`;
+
+const devices=()=>`<div class="island"></div><div class="sb"><span>9:41</span><span>100%</span></div>
+ <div class="nav"><b>设备</b><span class="circ gl">⋯</span></div>
+ <div class="radar">${[260,190,120].map(d=>`<span class="r" style="width:${d}px;height:${d}px"></span>`).join('')}<span class="me">我</span>
+  <span class="av" style="left:14px;top:40px"><i style="background:linear-gradient(135deg,#3ddc84,#0f9d58)">米</i>小米 14 Ultra</span>
+  <span class="av" style="right:10px;top:70px"><i style="background:linear-gradient(135deg,#8e8e93,#3a3a3c)">Mac</i>MacBook Pro</span>
+  <span class="av" style="left:96px;bottom:4px;opacity:.45"><i style="background:linear-gradient(135deg,#c7c7cc,#8e8e93)">iPad</i>离线</span></div>
+ <div class="list"><div class="grp"><div class="row"><span class="ic" style="background:#0a7cff">${sv('radar')}</span><div style="flex:1"><div class="tt">扫码配对新设备</div><div class="st">或在本机显示二维码</div></div><span class="st">›</span></div></div></div>${tabbar(2)}${fab('plus')}`;
+
+const transfers=()=>`<div class="island"></div><div class="sb"><span>9:41</span><span>100%</span></div>
+ <div class="nav"><b>传输</b><span class="circ gl">⋯</span></div>
+ <div class="list"><div><div class="lbl">进行中</div><div class="grp">
+  <div class="row"><span class="ic" style="background:#0a7cff">${sv('send')}</span><div style="flex:1"><div class="tt">IMG_4821.HEIC</div><div class="mini"><i style="width:82%"></i></div></div><span class="st">2.4 MB</span></div>
+  <div class="row"><span class="ic" style="background:#0a7cff">${sv('send')}</span><div style="flex:1"><div class="tt">VID_0193.MOV</div><div class="mini"><i style="width:37%"></i></div></div><span class="st">418 MB</span></div></div></div>
+  <div><div class="lbl">今天</div><div class="grp">
+  <div class="row"><span class="ic" style="background:#34c759">${sv('check')}</span><div style="flex:1"><div class="tt">备份了 318 张照片</div><div class="st">到 小米 14 Ultra · 08:12 · 跳过 1,204 张重复</div></div></div>
+  <div class="row"><span class="ic" style="background:#30b0c7">${sv('arrows')}</span><div style="flex:1"><div class="tt">收到 12 个文件</div><div class="st">来自 MacBook Pro · 14:02</div></div></div>
+  <div class="row"><span class="ic" style="background:#ff9f0a">!</span><div style="flex:1"><div class="tt">1 个文件校验不一致</div><div class="st">已自动重传并通过 · 08:09</div></div></div></div></div></div>${tabbar(3)}`;
+
+document.getElementById('ip1').innerHTML=backup();
+
+/* Android: Material You (wallpaper-derived warm palette) + liquid glass bottom tabs */
+document.getElementById('an1').innerHTML=`<div class="sb"><span>9:41</span><span>▾ ▮ 100%</span></div>
+ <div class="m3top">备份</div>
+ <div class="m3hero"><div class="mosaic">${mosaic(12,9)}</div><div class="m3pill cl" style="background:rgba(0,0,0,.28)"><div style="font-weight:700;font-size:18px">12,340 / 14,186 已备份</div><div style="font-size:12px;opacity:.85">来自 Sam 的 iPhone · 正在接收</div><div class="pbar"><i></i></div></div></div>
+ <div class="m3card"><div style="font-weight:600">保存位置</div><div style="font-size:13px;color:#5a4636">DCIM / Prism Sync / Sam 的 iPhone</div></div>
+ <div style="padding:6px 14px"><span class="m3btn">显示配对二维码</span></div>
+ <div class="m3tabs gl">${[['photo','备份'],['folder','文件夹'],['radar','设备'],['arrows','传输']].map(([k,t],i)=>`<span class="${i===0?'on':''}"><em>${sv(k)}</em>${t}</span>`).join('')}</div><div class="pill"></div>`;
+
+const screens=[
+ {t:'备份',d:'照片铺满上半屏，已备份的打绿勾，未备份的稍微变灰。透明玻璃状态条浮在照片上，下面是普通的设置分组。',h:backup(),dk:false},
+ {t:'文件夹',d:'和“文件”App 一样的分组列表，只有右上角的加号和底部标签栏是玻璃。每行显示方向、参与设备和同步状态。',h:folders(),dk:false},
+ {t:'设备',d:'借鉴“隔空投送”的雷达布局：附近的设备围着你排开，点一下就能发送；离线设备半透明。',h:devices(),dk:true},
+ {t:'传输',d:'进行中的传输在上，下面按日期列出历史，校验失败、自动重传这类事件也会记下来。',h:transfers(),dk:true}
+];
+const sc=document.getElementById('sc');
+sc.innerHTML=screens.map(s=>`<figure><div class="phone"><div class="scr${s.dk?' dk':''}">${s.h}</div></div><figcaption><b>${esc(s.t)}${s.dk?'（深色模式）':''}</b>${esc(s.d)}</figcaption></figure>`).join('');
+const step=()=>sc.firstElementChild.getBoundingClientRect().width+22;
+document.getElementById('prev').addEventListener('click',()=>sc.scrollBy({left:-step(),behavior:'smooth'}));
+document.getElementById('next').addEventListener('click',()=>sc.scrollBy({left:step(),behavior:'smooth'}));
+sc.tabIndex=0;
+sc.addEventListener('keydown',e=>{if(e.key==='ArrowRight')sc.scrollBy({left:step()});if(e.key==='ArrowLeft')sc.scrollBy({left:-step()});});
+
+const refs=[
+ ['Apple 人机界面指南 · Materials','苹果官方','定下“玻璃只做控制层、透明款只叠在照片上并加约 35% 压暗层、常规款和透明款不混用”这几条规矩。','https://developer.apple.com/design/human-interface-guidelines/materials'],
+ ['iOS / macOS 27 设计套件（Figma、Sketch）','苹果官方，2026 年 6 月','最新版的标签栏、工具栏、按钮、开关等组件和尺寸，新增了 macOS 深色模式，界面直接按这套组件来拼。','https://developer.apple.com/design/resources/'],
+ ['iOS“照片”与“隔空投送”','苹果自带 App','备份页学“照片”：内容铺满、控件浮在上面；设备页学“隔空投送”的雷达排布。','https://developer.apple.com/documentation/technologyoverviews/adopting-liquid-glass'],
+ ['Kyant0 / AndroidLiquidGlass（Backdrop）','开源，Apache 2.0，约 4.8k 星','安卓上做真正的液态玻璃（不是简单模糊），自带液态标签栏、按钮、开关的示例，用在安卓底部标签栏。','https://klibs.io/project/Kyant0/AndroidLiquidGlass'],
+ ['Haze（Chris Banes）','开源，Compose 背景模糊','安卓上的磨砂材质（薄、常规、厚），用在弹出面板和照片上的状态条。','https://chrisbanes.github.io/haze'],
+ ['Material 3 Expressive + 动态取色','谷歌官方','安卓的颜色、形状、动效跟随系统：颜色从壁纸里取，按钮用大圆角胶囊，看起来就是原生 App。','https://m3.material.io/']
+];
+document.getElementById('refs').innerHTML=refs.map(r=>`<div class="ref"><h3>${esc(r[0])}</h3><div class="k">${esc(r[1])}</div><p>${esc(r[2])}</p><a href="${esc(r[3])}">查看</a></div>`).join('');
+
+const diff=[
+ ['玻璃用在哪','每张卡片、每个按钮都是玻璃','只有标签栏、工具栏按钮、悬浮按钮、照片上的状态条'],
+ ['背景','全屏流动的彩色渐变','系统白底 / 纯黑底，颜色来自你的照片'],
+ ['备份页主视觉','渐变进度环','照片墙，已备份的打勾，状态条叠在上面'],
+ ['设备页','设备卡片列表','隔空投送式雷达，点设备即可发送'],
+ ['强调色','珊瑚橙 + 青绿','苹果端一种蓝色；安卓跟随壁纸动态取色'],
+ ['安卓玻璃','Haze 模糊','AndroidLiquidGlass 真液态玻璃标签栏 + Haze 磨砂面板'],
+ ['无障碍','减弱动态效果时停动画','另外在“减少透明度”“增强对比度”时自动退回实色']
+];
+document.getElementById('diff').innerHTML=diff.map(r=>`<tr><td data-l="方面">${esc(r[0])}</td><td data-l="第一版">${esc(r[1])}</td><td data-l="第二版">${esc(r[2])}</td></tr>`).join('');
+}
+</script>
+</body>
+</html>
