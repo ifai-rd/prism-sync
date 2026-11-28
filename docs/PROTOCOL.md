@@ -183,3 +183,14 @@ Name collisions with different content get ` (2)`, ` (3)`, ... appended.
 ## 8. Versioning
 
 `v` in TXT and `/v1/` in paths. A device must refuse unknown major versions with `426` and a message telling the user to update.
+
+## Appendix: test vectors
+
+Both implementations must reproduce these (checked by `android/app/src/test/.../CryptoTest.kt`, `apple/Tests/CryptoTests.swift`, and an independent Python script):
+
+| Input | Output |
+|---|---|
+| `derivePairKey(secret = 0x07 × 32, "aaaa", "bbbb")` | `2b808ba015dd1835ddebe36f5efb042d84e11d11e5191e28a2741159850cbc77` |
+| `sign(authKey(pairKey = 0x01 × 32), "GET\n/v1/hello\n1\nn\n" + sha256hex(""))` | `G6Zl0iVo54t-9gqsj6xmlexgGsZFmusddh_POC1sMG0` |
+| `PairingProof.initiator(secret = 0x09 × 32, "dev", 1700000000)` | `HkHEVrAdHPY3q1hv1ST8zh8TALPEDDx1AulzGX8YvBU` |
+| HKDF, RFC 5869 test case 3 (empty salt) | `8da4e775…96c8` (salt omitted ≡ 32 zero bytes) |

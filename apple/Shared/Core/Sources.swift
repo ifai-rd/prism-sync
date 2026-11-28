@@ -201,6 +201,26 @@ final class PhotoLibrarySource: TransferSource {
         }
     }
 
+    /// True when every resource of `asset` has a cached hash that the peer has confirmed.
+    static func isBackedUp(_ asset: PHAsset, versions: VersionChoice, confirmed: Set<String>) -> Bool {
+        let resources = resources(for: asset, versions: versions)
+        guard !resources.isEmpty else { return false }
+        return resources.allSatisfy { resource, _ in
+            let key = "\(asset.localIdentifier)|\(resource.type.rawValue)|\(asset.modificationDate?.timeIntervalSince1970 ?? 0)"
+            guard let entry = HashCache.shared[key] else { return false }
+            return confirmed.contains(entry.sha)
+        }
+    }
+
+    static func recentAssets(limit: Int) -> [PHAsset] {
+        let options = PHFetchOptions()
+        options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
+        options.fetchLimit = limit
+        var out: [PHAsset] = []
+        PHAsset.fetchAssets(with: options).enumerateObjects { asset, _, _ in out.append(asset) }
+        return out
+    }
+
     static func isVideo(_ type: PHAssetResourceType) -> Bool {
         [.video, .pairedVideo, .fullSizeVideo, .fullSizePairedVideo].contains(type)
     }

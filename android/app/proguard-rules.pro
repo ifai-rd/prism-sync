@@ -1,0 +1,6 @@
+-keepattributes *Annotation*, InnerClasses
+-keepclassmembers class app.prismsync.** { *** Companion; }
+-keepclasseswithmembers class app.prismsync.** { kotlinx.serialization.KSerializer serializer(...); }
+-dontwarn org.bouncycastle.**
+-dontwarn org.conscrypt.**
+-dontwarn org.openjsse.**
