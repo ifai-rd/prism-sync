@@ -19,7 +19,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /** This install's identity (PROTOCOL.md §1). */
-class DeviceIdentity(context: Context) {
+class DeviceIdentity(private val context: Context) {
     private val prefs = context.getSharedPreferences("prism", Context.MODE_PRIVATE)
 
     val id: String = prefs.getString("deviceId", null) ?: UUID.randomUUID().toString().lowercase().also {
