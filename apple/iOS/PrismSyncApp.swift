@@ -12,6 +12,7 @@ struct PrismSyncApp: App {
                 .environmentObject(model.peers)
                 .environmentObject(model.discovery)
                 .environmentObject(model.engine)
+                .environmentObject(model.folders)
                 .tint(Prism.tint)
                 .onAppear { model.start() }
         }

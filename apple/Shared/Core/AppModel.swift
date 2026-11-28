@@ -3,7 +3,7 @@ import Network
 import SwiftUI
 
 struct HistoryEvent: Codable, Identifiable {
-    enum Kind: String, Codable { case sent, received, backup, paired, failed }
+    enum Kind: String, Codable { case sent, received, backup, paired, failed, folder, conflict }
     var id = UUID()
     let date: Date
     let kind: Kind
@@ -18,6 +18,7 @@ final class AppModel: ObservableObject {
     let peers = PeerStore()
     let discovery = Discovery()
     let engine = TransferEngine()
+    private(set) var folders: FolderSync!
 
     @Published private(set) var serverReady = false
     @Published private(set) var serverPort: Int = 0
@@ -50,6 +51,16 @@ final class AppModel: ObservableObject {
             onEvent: { [weak self] event in await self?.handle(event) }
         )
         engine.onFinish = { [weak self] engine in self?.recordRun(engine) }
+        folders = FolderSync(peers: peers, discovery: discovery) { [weak self] kind, title, detail in
+            self?.log(kind, title, detail)
+        }
+        let folders = self.folders!
+        let receiver = self.receiver!
+        Task {
+            await receiver.setFolderHandler { method, parts, body, peer in
+                await folders.handle(method: method, parts: parts, body: body, peer: peer)
+            }
+        }
     }
 
     // MARK: lifecycle
@@ -59,6 +70,7 @@ final class AppModel: ObservableObject {
         started = true
         discovery.start()
         startServer()
+        folders.start()
         Task {
             await receiver.pruneIndex()
             await refreshReceived()
@@ -69,6 +81,7 @@ final class AppModel: ObservableObject {
     func resume() {
         if server == nil || !serverReady { startServer() }
         discovery.start()
+        Task { await folders.syncAll() }
     }
 
     private func startServer() {

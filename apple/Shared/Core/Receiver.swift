@@ -33,6 +33,12 @@ actor Receiver {
     private var nonces: [String: Date] = [:]
     private var index: [String: ReceivedEntry] = [:]
     private var pairing: (secret: Data, expires: Int, used: Bool)?
+    /// Handles `/v1/folders/...` (PROTOCOL.md §9); returns nil for paths it does not own.
+    private var folderHandler: (@Sendable (String, [String], Data, Peer) async -> (Int, Data)?)?
+
+    func setFolderHandler(_ handler: @escaping @Sendable (String, [String], Data, Peer) async -> (Int, Data)?) {
+        folderHandler = handler
+    }
     private let partsDir: URL
     private let indexURL: URL
 
@@ -137,9 +143,18 @@ actor Receiver {
             return .json(400, ErrorBody(error: "bad_seal", offset: nil))
         }
 
-        let (status, value): (Int, Encodable) = await route(req, body: plaintext, peer: peer)
-        let json = (try? JSONEncoder().encode(AnyEncodable(value))) ?? Data()
-        let sealed = (try? keys.seal(json, path: req.path)) ?? Data()
+        let parts = req.path.split(separator: "/").map(String.init)
+        let status: Int
+        let out: Data
+        if parts.count > 1, parts[1] == "folders", let handler = folderHandler,
+           let handled = await handler(req.method, parts, plaintext, peer) {
+            (status, out) = handled
+        } else {
+            let (code, value): (Int, Encodable) = await route(req, body: plaintext, peer: peer)
+            status = code
+            out = (try? JSONEncoder().encode(AnyEncodable(value))) ?? Data()
+        }
+        let sealed = (try? keys.seal(out, path: req.path)) ?? Data()
         var response = HTTPServer.Response(status: status, headers: ["Content-Type": "application/x-prism-sealed"], body: sealed)
         response.headers["X-Prism-Sig"] = keys.sign(PairKeys.responseCanonical(requestNonce: nonce, status: status, body: sealed))
         return response

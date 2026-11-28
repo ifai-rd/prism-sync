@@ -81,6 +81,15 @@ final class PeerClient {
     }
 
     func call<Res: Decodable>(_ method: String, _ path: String, query: String = "", plaintext: Data, as: Res.Type) async throws -> (Int, Res?, ErrorBody?) {
+        let (status, plain) = try await exchange(method, path, query: query, plaintext: plaintext)
+        if (200..<300).contains(status) {
+            return (status, try JSONDecoder().decode(Res.self, from: plain), nil)
+        }
+        return (status, nil, try? JSONDecoder().decode(ErrorBody.self, from: plain))
+    }
+
+    /// One signed, sealed round trip; returns the status and the opened body.
+    func exchange(_ method: String, _ path: String, query: String = "", plaintext: Data) async throws -> (Int, Data) {
         let target = query.isEmpty ? path : "\(path)?\(query)"
         let body = try keys.seal(plaintext, path: path)
         let time = String(Int(Date().timeIntervalSince1970))
@@ -103,11 +112,7 @@ final class PeerClient {
             if http.statusCode == 401 { throw PrismError.unauthorized }
             throw PrismError.badResponse(http.statusCode, String(data: data.prefix(200), encoding: .utf8))
         }
-        let plain = data.isEmpty ? Data() : try keys.open(data, path: path)
-        if (200..<300).contains(http.statusCode) {
-            return (http.statusCode, try JSONDecoder().decode(Res.self, from: plain), nil)
-        }
-        return (http.statusCode, nil, try? JSONDecoder().decode(ErrorBody.self, from: plain))
+        return (http.statusCode, data.isEmpty ? Data() : try keys.open(data, path: path))
     }
 
     // MARK: transfer primitives
