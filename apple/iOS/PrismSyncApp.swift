@@ -15,6 +15,14 @@ struct PrismSyncApp: App {
                 .environmentObject(model.folders)
                 .tint(Prism.tint)
                 .onAppear { model.start() }
+                // The pairing QR is a prismsync://pair URL, so scanning it with the system Camera opens us here.
+                .onOpenURL { url in
+                    guard url.scheme == "prismsync", url.host == "pair" else { return }
+                    Task {
+                        do { _ = try await model.pair(scanned: url.absoluteString) }
+                        catch { model.log(.failed, "配对失败", error.localizedDescription) }
+                    }
+                }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { model.resume() }
