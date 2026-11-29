@@ -59,16 +59,24 @@ final class Discovery: ObservableObject {
     func isOnline(_ peerId: String) -> Bool { nearby.contains { $0.id == peerId } }
 
     /// Resolves a peer to a reachable host:port: Bonjour first, then the address saved at pairing time.
+    /// Each candidate is probed with /v1/hello, because Bonjour can hand back an address this device
+    /// cannot route to (VPN, several interfaces, a virtual network) and then the saved one must win.
     func resolve(_ peer: Peer) async -> (host: String, port: Int)? {
         if let device = nearby.first(where: { $0.id == peer.id }),
-           let address = await Self.resolve(endpoint: device.endpoint, queue: queue) {
+           let address = await Self.resolve(endpoint: device.endpoint, queue: queue),
+           await Self.answers(peer, host: address.host, port: address.port) {
             return address
         }
         if let host = peer.lastHost, let port = peer.lastPort,
-           let hello = try? await PeerClient.hello(host: host, port: port), hello.id == peer.id {
+           await Self.answers(peer, host: host, port: port) {
             return (host, port)
         }
         return nil
+    }
+
+    private static func answers(_ peer: Peer, host: String, port: Int) async -> Bool {
+        guard let hello = try? await PeerClient.hello(host: host, port: port) else { return false }
+        return hello.id.lowercased() == peer.id.lowercased()
     }
 
     private static func resolve(endpoint: NWEndpoint, queue: DispatchQueue) async -> (host: String, port: Int)? {

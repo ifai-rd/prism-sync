@@ -36,6 +36,9 @@ class Receiver(
     private val peers: PeerStore,
     private val onEvent: (ReceiveEvent) -> Unit,
 ) {
+    /** Handles `/v1/folders/...` (PROTOCOL.md §9). Returns null for paths it does not own. */
+    var folderHandler: (suspend (method: String, parts: List<String>, body: ByteArray, peer: Peer) -> Pair<Int, ByteArray>?)? = null
+
     private val partsDir = File(context.filesDir, "parts").apply { mkdirs() }
     private val indexFile = File(context.filesDir, "received-index.json")
     private val indexSerializer = ListSerializer(ReceivedEntry.serializer())
@@ -133,8 +136,10 @@ class Receiver(
             return HttpServer.Response.json(400, ErrorBody("bad_seal"))
         }
 
-        val (status, json) = route(req, plain, peer)
-        val sealed = keys.seal(json.toByteArray(), req.path)
+        val parts = req.path.trim('/').split('/')
+        val (status, out) = (if (parts.getOrNull(1) == "folders") folderHandler?.invoke(req.method, parts, plain, peer) else null)
+            ?: route(req, plain, peer).let { it.first to it.second.toByteArray() }
+        val sealed = keys.seal(out, req.path)
         return HttpServer.Response(status, mutableMapOf("Content-Type" to "application/x-prism-sealed"), sealed).also {
             it.headers["X-Prism-Sig"] = keys.sign(PairKeys.responseCanonical(nonce, status, sealed))
         }

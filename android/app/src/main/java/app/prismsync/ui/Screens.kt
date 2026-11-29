@@ -167,50 +167,8 @@ private fun ThumbnailMosaic(uris: List<Uri>) {
     }
 }
 
-// MARK: Folders
-
 @Composable
-fun FoldersScreen(state: AppState, onSend: () -> Unit) {
-    val received by state.received.collectAsState()
-    val groups = received.groupBy { it.from to (it.kind == "file") }
-
-    PrismScreen("文件夹", action = { GlassishAction(R.drawable.ic_plus, onSend) }) {
-        if (groups.isEmpty()) {
-            item {
-                Group {
-                    GroupRow("还没有文件夹", "配对后，收到的照片和文件会按设备自动归入这里；点右上角加号可以发送文件。", divider = false,
-                        leading = { IconTile(R.drawable.ic_folder, PrismColors.offline) })
-                }
-            }
-        } else {
-            item {
-                Group {
-                    val entries = groups.entries.toList()
-                    entries.forEachIndexed { i, (key, items) ->
-                        val (from, isFile) = key
-                        GroupRow(
-                            if (isFile) "$from 的文件" else "$from 的相册",
-                            "仅接收 · ${items.size} 项 · ${bytes(items.sumOf { it.size })}",
-                            leading = { IconTile(if (isFile) R.drawable.ic_folder else R.drawable.ic_photo, if (isFile) Color(0xFF0A7CFF) else Color(0xFFFF9F0A)) },
-                            trailing = { Text("最近 ${relative(items.maxOf { it.storedAt })}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) },
-                            divider = i < entries.lastIndex,
-                        )
-                    }
-                }
-            }
-            item { SectionLabel("共 ${received.size} 项 · ${bytes(received.sumOf { it.size })}") }
-        }
-        item {
-            Group("即将推出") {
-                GroupRow("双向同步文件夹", "选一个文件夹和其他设备保持一致（v1.1）", divider = false,
-                    leading = { IconTile(R.drawable.ic_arrows, PrismColors.offline) })
-            }
-        }
-    }
-}
-
-@Composable
-private fun GlassishAction(icon: Int, onClick: () -> Unit) {
+internal fun GlassishAction(icon: Int, onClick: () -> Unit) {
     IconButton(onClick, Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
         Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.primary)
     }
@@ -341,6 +299,7 @@ private fun HistoryRow(e: HistoryEvent, divider: Boolean) {
         "received" -> R.drawable.ic_arrows to Color(0xFF30B0C7)
         "sent", "backup" -> R.drawable.ic_check to PrismColors.ok
         "paired" -> R.drawable.ic_qr to Color(0xFF0A7CFF)
+        "folder" -> R.drawable.ic_folder to Color(0xFF0A7CFF)
         else -> R.drawable.ic_alert to PrismColors.warn
     }
     GroupRow(e.title, "${e.detail} · ${relative(e.date)}", leading = { IconTile(icon, color) }, divider = divider)

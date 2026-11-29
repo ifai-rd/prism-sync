@@ -2,6 +2,8 @@ package app.prismsync
 
 import android.Manifest
 import android.content.Intent
+import kotlinx.coroutines.launch
+import androidx.lifecycle.lifecycleScope
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -70,6 +72,16 @@ class MainActivity : ComponentActivity() {
 
     /** "Share to Prism Sync" from the gallery or any other app. */
     private fun handleShare(intent: Intent?) {
+        // The pairing QR is a prismsync://pair URL, so scanning it with the system camera opens us here.
+        val data = intent?.data
+        if (intent?.action == Intent.ACTION_VIEW && data?.scheme == "prismsync" && data.host == "pair") {
+            val state = (application as PrismApp).state
+            lifecycleScope.launch {
+                runCatching { state.pair(data.toString()) }
+                    .onFailure { state.log("failed", "配对失败", it.message ?: it.toString()) }
+            }
+            return
+        }
         sharedUris = when (intent?.action) {
             Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
             Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()

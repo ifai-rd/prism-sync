@@ -184,6 +184,69 @@ Name collisions with different content get ` (2)`, ` (3)`, ... appended.
 
 `v` in TXT and `/v1/` in paths. A device must refuse unknown major versions with `426` and a message telling the user to update.
 
+## 9. Folder sync (v1.1)
+
+Resilio-style folders on top of device pairing. A folder is a directory kept identical across some paired devices. Photo backup (§7) stays a separate push flow; folder sync is **pull-based**, like Syncthing: each device publishes an index of its folder and fetches what it is missing.
+
+### 9.1 Folders and modes
+
+| Field | Meaning |
+|---|---|
+| `folderId` | UUID v4, chosen by the device that created the folder |
+| `label` | display name, e.g. "工作文档" |
+| mode (per device) | `sendreceive` (two-way), `sendonly` (publishes local changes, ignores remote ones), `receiveonly` (applies remote changes, never publishes its own) |
+
+Sharing: the owner sends `POST /v1/folders/offer {folderId, label, mode}` where `mode` is the mode suggested for the recipient. The recipient's user picks a local directory and accepts; the recipient then answers with `POST /v1/folders/{folderId}/accept {mode}`. Either side can leave at any time locally (`POST /v1/folders/{folderId}/leave`, best effort).
+
+### 9.2 Index
+
+Each device keeps, per folder, an index of files (directories are implicit; empty directories are not synced):
+
+```json
+{ "path": "合同/2026/报价.pdf", "sha256": "hex", "size": 48213, "modified": 1764340000123,
+  "deleted": false, "version": { "<deviceId>": 3, "<otherId>": 1 }, "seq": 418 }
+```
+
+* `path` is relative, `/`-separated, Unicode NFC. Paths containing `..`, starting with `/`, or matching the ignore list are never published or accepted.
+* `version` is a version vector: when a device changes a file locally it increments its own counter. Deletions are tombstones (`deleted: true`, `sha256` of the last content, `size: 0`).
+* `seq` is the publishing device's local sequence number, increased every time any entry in its index changes (locally or by applying a remote change). It lets peers ask for "everything since N".
+
+Local changes are detected by rescanning (every 60 s while active, and on demand): an entry whose size or mtime changed is re-hashed; same hash means only the mtime is updated, no new version.
+
+Default ignore list: `.prism*`, `.DS_Store`, `Thumbs.db`, `desktop.ini`, `*.tmp`, `~$*`, `.~*`.
+
+### 9.3 Exchange
+
+```
+POST /v1/folders/{folderId}/index      { "since": 0 }
+-> { "seq": 418, "entries": [ ... ], "more": false }          // at most 2000 entries, ordered by seq
+```
+
+The requester stores the highest `seq` it has applied per (peer, folder) and asks again with `since` = that value. After a local change a device sends `POST /v1/folders/{folderId}/poke {}` to online members so they pull promptly.
+
+### 9.4 Applying a remote entry R against the local entry L
+
+| Case | Action |
+|---|---|
+| no L, R live | fetch R |
+| no L, R deleted | store the tombstone |
+| R.version dominates L.version | R deleted → move local file to trash; R.sha256 == L.sha256 → adopt R's version only; otherwise fetch R |
+| L dominates or equal | nothing |
+| concurrent, same sha256 and liveness | merge versions (element-wise max) |
+| concurrent, one side deleted | the live side wins (no data loss) |
+| concurrent, different content | **conflict**: the entry with the later `modified` wins (tie: larger deviceId of the last writer). The losing content is kept next to it as `name.sync-conflict-YYYYMMDD-HHMMSS-<first 6 of deviceId>.ext`, and the winner's version is merged with the loser's and bumped by the resolving device so every member converges |
+
+A device in `sendonly` mode skips this table; `receiveonly` devices never bump their own counter, so their local edits are overwritten by the next remote change.
+
+### 9.5 Fetching content
+
+```
+POST /v1/folders/{folderId}/fetch      { "sha256": "hex", "offset": 0, "length": 4194304 }
+-> 200 sealed raw bytes (not JSON)      | 404 {"error":"not_found"} | 409 {"error":"changed"}
+```
+
+The serving device looks the hash up in its live index entries and answers 409 if the file changed on disk since it was indexed. The fetching device writes chunks to a temporary file outside the folder, verifies SHA-256, then moves it into place (creating parent directories) and sets the mtime to `modified`. A file replaced or deleted by sync is first moved to `<folder>/.prism-trash/<date>/<path>` and kept for 30 days.
+
 ## Appendix: test vectors
 
 Both implementations must reproduce these (checked by `android/app/src/test/.../CryptoTest.kt`, `apple/Tests/CryptoTests.swift`, and an independent Python script):

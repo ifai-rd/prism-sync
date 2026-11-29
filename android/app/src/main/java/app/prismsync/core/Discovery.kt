@@ -107,14 +107,22 @@ class Discovery(context: Context, private val identity: DeviceIdentity) {
 
     fun isOnline(peerId: String) = _nearby.value.any { it.id == peerId }
 
-    /** Bonjour first, then the address stored at pairing time. */
+    /**
+     * Bonjour first, then the address stored at pairing time. Each candidate is probed with
+     * /v1/hello, because NSD can hand back an address this device cannot route to (VPN,
+     * several interfaces, a virtual network) and then the stored one must win.
+     */
     suspend fun resolve(peer: Peer): Pair<String, Int>? {
-        _nearby.value.firstOrNull { it.id == peer.id }?.let { return it.host to it.port }
+        _nearby.value.firstOrNull { it.id == peer.id }?.let {
+            if (answers(peer, it.host, it.port)) return it.host to it.port
+        }
         val host = peer.lastHost ?: return null
         val port = peer.lastPort ?: return null
-        val hello = PeerClient.hello(host, port) ?: return null
-        return if (hello.id.equals(peer.id, ignoreCase = true)) host to port else null
+        return if (answers(peer, host, port)) host to port else null
     }
+
+    private suspend fun answers(peer: Peer, host: String, port: Int): Boolean =
+        PeerClient.hello(host, port)?.id.equals(peer.id, ignoreCase = true)
 
     companion object {
         /** Local IPv4 addresses on Wi-Fi / Ethernet for the pairing QR code. */

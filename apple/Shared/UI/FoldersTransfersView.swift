@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Folders (Resilio-style): camera backup is a send-only folder; received files are grouped per sender.
 struct FoldersView: View {
@@ -7,6 +8,9 @@ struct FoldersView: View {
     @EnvironmentObject private var peers: PeerStore
     @State private var sendTarget: Peer?
     @State private var choosingPeer = false
+    @State private var openedFolder: SyncFolder?
+    @State private var picking: FolderPick?
+    @EnvironmentObject private var folders: FolderSync
 
     private var receivedGroups: [(key: String, items: [ReceivedEntry])] {
         Dictionary(grouping: model.received, by: \.from).map { ($0.key, $0.value) }.sorted { $0.key < $1.key }
@@ -14,6 +18,8 @@ struct FoldersView: View {
 
     var body: some View {
         List {
+            SyncFolderSections(opened: $openedFolder, picking: $picking)
+
             Section {
                 HStack(spacing: 12) {
                     IconTile(symbol: "photo.stack.fill", color: .orange, size: 34)
@@ -60,29 +66,51 @@ struct FoldersView: View {
                 #endif
             }
 
-            Section {
-                Label { Text("双向同步文件夹") } icon: { IconTile(symbol: "arrow.triangle.2.circlepath", color: .gray) }
-                    .foregroundStyle(.secondary)
-            } header: {
-                Text("即将推出")
-            } footer: {
-                Text("选一个文件夹，和其他设备保持一致（双向 / 只读 / 仅接收）。")
-            }
         }
         .navigationTitle("文件夹")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
-                    ForEach(peers.peers) { peer in
-                        Button(peer.name, systemImage: peer.platform.symbol) { sendTarget = peer }
+                    Button("新建同步文件夹", systemImage: "arrow.triangle.2.circlepath") { picking = .new }
+                    if !peers.peers.isEmpty {
+                        Section("发送文件到") {
+                            ForEach(peers.peers) { peer in
+                                Button(peer.name, systemImage: peer.platform.symbol) { sendTarget = peer }
+                            }
+                        }
                     }
                 } label: {
-                    Label("发送", systemImage: "plus")
+                    Label("添加", systemImage: "plus")
                 }
-                .disabled(peers.peers.isEmpty)
             }
         }
         .sheet(item: $sendTarget) { SendSheet(peer: $0) }
+        .sheet(item: $openedFolder) { FolderDetailSheet(folderId: $0.id) }
+        // `picking` is cleared here, not in the binding: the binding's setter can run before
+        // onCompletion, which then found no pending pick and silently dropped the chosen folder.
+        .fileImporter(isPresented: Binding(get: { picking != nil }, set: { _ in }),
+                      allowedContentTypes: [.folder], allowsMultipleSelection: false,
+                      onCompletion: { result in
+            let pick = picking
+            picking = nil
+            guard let pick else { return }
+            switch result {
+            case .failure(let error):
+                model.log(.failed, "没能打开文件夹", error.localizedDescription)
+            case .success(let urls):
+                guard let url = urls.first else { return }
+                switch pick {
+                case .new:
+                    do { openedFolder = try folders.create(url: url) }
+                    catch { model.log(.failed, "没能添加同步文件夹", error.localizedDescription) }
+                case .accept(let invite):
+                    Task {
+                        do { try await folders.accept(invite, url: url) }
+                        catch { model.log(.failed, "没能接受「\(invite.label)」", error.localizedDescription) }
+                    }
+                }
+            }
+        }, onCancellation: { picking = nil })
     }
 
     private var cameraStatus: String {
@@ -154,6 +182,8 @@ struct TransfersView: View {
         case .backup: return "checkmark"
         case .paired: return "qrcode"
         case .failed: return "exclamationmark"
+        case .folder: return "arrow.triangle.2.circlepath"
+        case .conflict: return "doc.on.doc.fill"
         }
     }
 
@@ -164,6 +194,8 @@ struct TransfersView: View {
         case .backup: return Prism.ok
         case .paired: return .indigo
         case .failed: return .orange
+        case .folder: return Prism.tint
+        case .conflict: return .orange
         }
     }
 }

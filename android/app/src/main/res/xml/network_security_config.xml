@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Peers talk plain HTTP to each other's LAN IP (PROTOCOL.md §4). Every body is sealed with
+  AES-256-GCM and every request/response is signed with HMAC-SHA256, so the transport itself
+  does not need TLS. Without this, Android blocks HTTP to any address except localhost.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

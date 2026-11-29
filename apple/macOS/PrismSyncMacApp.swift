@@ -11,6 +11,7 @@ struct PrismSyncMacApp: App {
                 .environmentObject(model.peers)
                 .environmentObject(model.discovery)
                 .environmentObject(model.engine)
+                .environmentObject(model.folders)
                 .tint(Prism.tint)
                 .frame(minWidth: 820, minHeight: 560)
                 .onAppear { model.start() }
@@ -24,6 +25,7 @@ struct PrismSyncMacApp: App {
                 .environmentObject(model.peers)
                 .environmentObject(model.discovery)
                 .environmentObject(model.engine)
+                .environmentObject(model.folders)
         } label: {
             Image(systemName: model.engine.phase.isActive ? "arrow.triangle.2.circlepath.circle.fill" : "arrow.triangle.2.circlepath.circle")
         }

@@ -153,7 +153,8 @@ final class TransferEngine: ObservableObject {
                     }
                     currentName = item.meta.name
                     do {
-                        let file = try await item.file ?? item.materialize()
+                        let file: URL
+                        if let existing = item.file { file = existing } else { file = try await item.materialize() }
                         try await client.upload(file: file, meta: item.meta, from: state.offset ?? 0) { [weak self] delta in
                             self?.account(bytes: delta)
                         }

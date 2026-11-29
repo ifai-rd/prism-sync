@@ -64,10 +64,13 @@ targets:
     sources:
       - Tests
       - path: Shared/Core/Crypto.swift
+      - path: Shared/Core/SyncCore.swift
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: app.prismsync.tests
+        # Logic-only tests (no host app): also run on Macs that are not on macOS 26 yet
+        MACOSX_DEPLOYMENT_TARGET: "15.0"
 
 schemes:
   PrismSync:
