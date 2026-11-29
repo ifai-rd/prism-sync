@@ -86,17 +86,31 @@ struct FoldersView: View {
         }
         .sheet(item: $sendTarget) { SendSheet(peer: $0) }
         .sheet(item: $openedFolder) { FolderDetailSheet(folderId: $0.id) }
-        .fileImporter(isPresented: Binding(get: { picking != nil }, set: { if !$0 { picking = nil } }),
-                      allowedContentTypes: [.folder]) { result in
-            guard case .success(let url) = result, let pick = picking else { return }
+        // `picking` is cleared here, not in the binding: the binding's setter can run before
+        // onCompletion, which then found no pending pick and silently dropped the chosen folder.
+        .fileImporter(isPresented: Binding(get: { picking != nil }, set: { _ in }),
+                      allowedContentTypes: [.folder], allowsMultipleSelection: false,
+                      onCompletion: { result in
+            let pick = picking
             picking = nil
-            switch pick {
-            case .new:
-                if let f = try? folders.create(url: url) { openedFolder = f }
-            case .accept(let invite):
-                Task { try? await folders.accept(invite, url: url) }
+            guard let pick else { return }
+            switch result {
+            case .failure(let error):
+                model.log(.failed, "没能打开文件夹", error.localizedDescription)
+            case .success(let urls):
+                guard let url = urls.first else { return }
+                switch pick {
+                case .new:
+                    do { openedFolder = try folders.create(url: url) }
+                    catch { model.log(.failed, "没能添加同步文件夹", error.localizedDescription) }
+                case .accept(let invite):
+                    Task {
+                        do { try await folders.accept(invite, url: url) }
+                        catch { model.log(.failed, "没能接受「\(invite.label)」", error.localizedDescription) }
+                    }
+                }
             }
-        }
+        }, onCancellation: { picking = nil })
     }
 
     private var cameraStatus: String {
