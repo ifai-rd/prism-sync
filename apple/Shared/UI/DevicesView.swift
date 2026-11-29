@@ -252,6 +252,9 @@ struct PairingSheet: View {
         ZStack {
             if busy {
                 ProgressView("正在配对…")
+            } else if !QRScannerView.available {
+                ContentUnavailableView("无法使用摄像头", systemImage: "camera.fill",
+                    description: Text("可以切到“显示我的码”让对方扫，或者用系统相机扫对方的码，也能直接配对。"))
             } else {
                 QRScannerView { text in
                     guard !busy else { return }

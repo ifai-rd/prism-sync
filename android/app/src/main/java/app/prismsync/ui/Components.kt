@@ -142,8 +142,18 @@ fun ProgressLine(fraction: Float?, modifier: Modifier = Modifier) {
 @Composable
 fun bytes(n: Long): String = Formatter.formatShortFileSize(LocalContext.current, n)
 
-fun relative(time: Long): String =
-    DateUtils.getRelativeTimeSpanString(time, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
+/** "刚刚 / 5 分钟前 / 3 小时前 / 昨天 / 4 天前 / 11月2日": the UI is Chinese, so don't follow the system locale here. */
+fun relative(time: Long, now: Long = System.currentTimeMillis()): String {
+    val d = (now - time).coerceAtLeast(0)
+    return when {
+        d < DateUtils.MINUTE_IN_MILLIS -> "刚刚"
+        d < DateUtils.HOUR_IN_MILLIS -> "${d / DateUtils.MINUTE_IN_MILLIS} 分钟前"
+        d < DateUtils.DAY_IN_MILLIS -> "${d / DateUtils.HOUR_IN_MILLIS} 小时前"
+        d < 2 * DateUtils.DAY_IN_MILLIS -> "昨天"
+        d < 7 * DateUtils.DAY_IN_MILLIS -> "${d / DateUtils.DAY_IN_MILLIS} 天前"
+        else -> java.text.SimpleDateFormat("M月d日", java.util.Locale.CHINA).format(java.util.Date(time))
+    }
+}
 
 @Composable
 fun SectionLabel(text: String) {

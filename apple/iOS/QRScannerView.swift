@@ -5,6 +5,9 @@ import VisionKit
 struct QRScannerView: UIViewControllerRepresentable {
     let onCode: (String) -> Void
 
+    /// False on the Simulator, on devices without a camera, and when camera access is denied.
+    @MainActor static var available: Bool { DataScannerViewController.isSupported && DataScannerViewController.isAvailable }
+
     func makeUIViewController(context: Context) -> DataScannerViewController {
         let vc = DataScannerViewController(
             recognizedDataTypes: [.barcode(symbologies: [.qr])],
