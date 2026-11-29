@@ -274,7 +274,9 @@ struct PairingSheet: View {
         .frame(maxWidth: .infinity)
         .frame(height: 400)
         .clipShape(.rect(cornerRadius: 28))
-        Text("对准另一台设备上 Prism Sync 显示的二维码").font(.footnote).foregroundStyle(.secondary)
+        if QRScannerView.available {
+            Text("对准另一台设备上 Prism Sync 显示的二维码").font(.footnote).foregroundStyle(.secondary)
+        }
         #else
         EmptyView()
         #endif
