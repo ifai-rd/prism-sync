@@ -110,39 +110,13 @@ struct RadarView: View {
             let center = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
             let radius = min(geo.size.width, geo.size.height) * 0.38
             ZStack {
-                ForEach([1.15, 0.8, 0.45], id: \.self) { f in
-                    Circle()
-                        .stroke(Prism.tint.opacity(0.16), lineWidth: 1)
-                        .frame(width: radius * 2 * f, height: radius * 2 * f)
-                        .position(center)
-                }
-                Circle()
-                    .stroke(Prism.tint.opacity(pulse ? 0 : 0.35), lineWidth: 2)
-                    .frame(width: pulse ? radius * 2.3 : 70, height: pulse ? radius * 2.3 : 70)
-                    .position(center)
-
-                Text("我")
-                    .font(.title3.bold())
-                    .foregroundStyle(.white)
-                    .frame(width: 68, height: 68)
-                    .background(LinearGradient(colors: [Color(red: 0.35, green: 0.78, blue: 0.98), Prism.tint],
-                                               startPoint: .topLeading, endPoint: .bottomTrailing), in: .circle)
-                    .shadow(color: Prism.tint.opacity(0.35), radius: 12, y: 6)
-                    .position(center)
+                rings(center: center, radius: radius)
+                meBadge.position(center)
 
                 ForEach(Array(devices.prefix(6).enumerated()), id: \.element.id) { index, dot in
-                    let count = Double(min(devices.count, 6))
-                    let angle = (-150.0 + Double(index) * (300.0 / max(count, 1))) * .pi / 180
-                    VStack(spacing: 4) {
-                        PlatformAvatar(platform: dot.platform, size: 52, dimmed: !dot.online)
-                        Text(dot.unpaired ? "\(dot.name)（未配对）" : dot.name)
-                            .font(.caption.weight(.medium))
-                            .lineLimit(1)
-                            .frame(maxWidth: 110)
-                            .foregroundStyle(dot.online ? .primary : .secondary)
-                    }
-                    .position(x: center.x + radius * cos(angle), y: center.y + radius * sin(angle))
-                    .onTapGesture { onTap(dot.id) }
+                    dotView(dot)
+                        .position(dotPosition(index: index, center: center, radius: radius))
+                        .onTapGesture { onTap(dot.id) }
                 }
             }
         }
@@ -155,6 +129,53 @@ struct RadarView: View {
                 Text("附近还没有设备").font(.footnote).foregroundStyle(.secondary).padding(.bottom, 6)
             }
         }
+    }
+
+    private func rings(center: CGPoint, radius: CGFloat) -> some View {
+        ZStack {
+            ForEach([1.15, 0.8, 0.45], id: \.self) { (f: CGFloat) in
+                Circle()
+                    .stroke(Prism.tint.opacity(0.16), lineWidth: 1)
+                    .frame(width: radius * 2 * f, height: radius * 2 * f)
+                    .position(center)
+            }
+            let pulseSize: CGFloat = pulse ? radius * 2.3 : 70
+            Circle()
+                .stroke(Prism.tint.opacity(pulse ? 0 : 0.35), lineWidth: 2)
+                .frame(width: pulseSize, height: pulseSize)
+                .position(center)
+        }
+    }
+
+    private var meBadge: some View {
+        let gradient = LinearGradient(colors: [Color(red: 0.35, green: 0.78, blue: 0.98), Prism.tint],
+                                      startPoint: .topLeading, endPoint: .bottomTrailing)
+        return Text("我")
+            .font(.title3.bold())
+            .foregroundStyle(.white)
+            .frame(width: 68, height: 68)
+            .background(gradient, in: .circle)
+            .shadow(color: Prism.tint.opacity(0.35), radius: 12, y: 6)
+    }
+
+    private func dotView(_ dot: Dot) -> some View {
+        let label: String = dot.unpaired ? "\(dot.name)（未配对）" : dot.name
+        let style: HierarchicalShapeStyle = dot.online ? .primary : .secondary
+        return VStack(spacing: 4) {
+            PlatformAvatar(platform: dot.platform, size: 52, dimmed: !dot.online)
+            Text(label)
+                .font(.caption.weight(.medium))
+                .lineLimit(1)
+                .frame(maxWidth: 110)
+                .foregroundStyle(style)
+        }
+    }
+
+    private func dotPosition(index: Int, center: CGPoint, radius: CGFloat) -> CGPoint {
+        let count = Double(min(devices.count, 6))
+        let degrees: Double = -150.0 + Double(index) * (300.0 / max(count, 1))
+        let angle: Double = degrees * .pi / 180
+        return CGPoint(x: center.x + radius * CGFloat(cos(angle)), y: center.y + radius * CGFloat(sin(angle)))
     }
 }
 
